@@ -5,9 +5,9 @@ Machine: Apple M5 Pro (15 cores, 24 GB), macOS 26 (Darwin 27.2.0), Apple clang 2
 one at a time while other builds were running on the machine; each number below is the
 median of the runs stated. Raw outputs are in `results/`.
 
-## Placeholder values
+## Summary of measured values
 
-| Placeholder | Value | Source |
+| Measure | Value | Source |
 |---|---|---|
 | decoder throughput | **200.7 M msgs/s, 6.5 GB/s** (real NASDAQ ITCH 5.0, 13.4 M msgs) · 173.5 M msgs/s synthetic | `results/decoder_real.json`, `results/decoder_synthetic.json` |
 | x = p50 per order | **26 ns** (block-16 average; per-order sample is below one 41.67 ns clock tick) | `results/book.json` |
@@ -102,6 +102,8 @@ different clusters between runs; the five runs agree to within one tick.
 
 ## 4. Replay bit-exactness and the injected bug
 
+> **Outdated output.** This run was made before the price fix (see README, Updates), when the feed book rejected every order. After the fix, `scripts/replay_test.sh` on Windows gives digest `8fc986f9f00a6ab4`, 16,635 resting feed orders, 86,261 accepted, 0 rejected, and the injected bug still fails at event 24,800.
+
 ```
 ./scripts/replay_test.sh ./build/tcreplay
 record:       events=450451 fills=96837 digest=55cb78696bdc6ac4 failed_at=-1
@@ -119,6 +121,8 @@ replay, with identical digests at that point; replaying the same log with the bu
 Also covered by `EventLog.*` in `unit_tests`.
 
 ## 5. Feed path end to end (UDP, gap fill, snapshot, ring, book)
+
+> **Invalid result.** This run predates the price fix. Both books were empty, so the matching digests proved nothing. It has not been rerun.
 
 ```
 ./build/feed_demo --msgs 2000000 --rate 1000000 --drop-permille 5

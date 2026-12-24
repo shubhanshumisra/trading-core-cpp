@@ -196,6 +196,9 @@ class Book {
   Status replace(OrderId old_id, OrderId new_id, Price price, Qty qty) noexcept {
     const uint32_t ix = ids_.find(old_id);
     if (ix == kNil) return Status::NotFound;
+    // Validate the new order first: a bad replace must leave the old one in place.
+    if (qty == 0 || price >= PriceBitmap::kBits || new_id == 0) return Status::Rejected;
+    if (new_id != old_id && ids_.find(new_id) != kNil) return Status::Duplicate;
     const Side side = pool_[ix].side;
     unlink(ix);
     return add_limit(new_id, side, price, qty);

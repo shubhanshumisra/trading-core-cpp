@@ -58,7 +58,8 @@ if(TC_BUILD_TESTS)
     tests/test_book.cpp
     tests/test_gapfill.cpp
     tests/test_ring.cpp
-    tests/test_eventlog.cpp)
+    tests/test_eventlog.cpp
+    tests/test_feedbook.cpp)
   target_link_libraries(unit_tests PRIVATE tc GTest::gtest GTest::gtest_main)
   add_test(NAME unit_tests COMMAND unit_tests)
 

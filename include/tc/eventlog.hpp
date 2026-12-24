@@ -55,12 +55,15 @@ class EventLogWriter {
   void append_order(uint64_t ts, const OrderCmd& c) noexcept { append(EventType::Order, ts, &c, sizeof c); }
   void append_feed(uint64_t ts, const uint8_t* msg, uint16_t len) noexcept { append(EventType::Feed, ts, msg, len); }
   void append_tick(uint64_t ts) noexcept { append(EventType::Tick, ts, nullptr, 0); }
-  void flush();
+  // Hands buffered records to the OS. Does not fsync, so it is not power-cut safe.
+  // Returns false if any write since opening has failed.
+  bool flush();
   uint64_t records() const noexcept { return records_; }
  private:
   std::FILE* f_ = nullptr;
   std::vector<char> iobuf_;
   uint64_t records_ = 0;
+  bool ok_ = true;
 };
 
 class EventLogReader {

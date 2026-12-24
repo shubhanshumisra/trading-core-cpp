@@ -63,6 +63,17 @@ TEST(Book, CancelDeleteReplace) {
   EXPECT_EQ(b.check_invariants(), nullptr);
 }
 
+TEST(Book, RejectedReplaceKeepsOldOrder) {
+  Book b(16);
+  b.add_limit(1, Side::Buy, 100, 10);
+  b.add_limit(2, Side::Buy, 99, 10);
+  EXPECT_EQ(b.replace(1, 2, 101, 10), Status::Duplicate);
+  EXPECT_EQ(b.replace(1, 3, PriceBitmap::kBits, 10), Status::Rejected);
+  EXPECT_EQ(b.replace(1, 3, 101, 0), Status::Rejected);
+  ASSERT_NE(b.find(1), nullptr);
+  EXPECT_EQ(b.find(1)->price, 100u);
+}
+
 TEST(Book, CancelAfterFillIsIdempotent) {
   Book b(1024);
   b.add_limit(1, Side::Sell, 100, 100);

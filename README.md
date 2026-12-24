@@ -17,20 +17,42 @@ behind `#ifdef __linux__` but **not run here** (see RESULTS.md).
                            └──────── tcreplay replay ──────────┘  same log ⇒ same digest
 ```
 
-## Resume bullets, measured (details and caveats in RESULTS.md)
+## Results summary
 
-- ITCH-style binary feed decoder + UDP receiver (io_uring on Linux, kqueue here) with
-  sequence-gap detection, snapshot recovery and zero-copy views: **200.7 M msgs/s
-  (6.5 GB/s)** decoding 13.4 M real NASDAQ TotalView-ITCH 5.0 messages, single thread.
-- Price-time matching engine (intrusive per-level lists, pooled allocation, no malloc on
-  the hot path): **p50 26 ns / p99 250 ns / p99.9 416 ns per order over 10 M orders**
-  (36.6 M orders/s un-instrumented).
-- Single-writer event log: any bug reproduces bit-for-bit by replay (`tcreplay`;
-  an injected bug fails at event 24,800 on record *and* on replay with the same digest);
-  property-based tests (RapidCheck) on book invariants.
-- Fixed false sharing across the SPSC ring (head/tail on one line → `alignas(128)`):
-  **1.40x p99 round-trip gain (291 → 208 ns), 3.3x throughput (155 → 509 M items/s)**.
-  NUMA pinning and `madvise(MADV_HUGEPAGE)` are Linux-only paths, not exercised here.
+Benchmarks were measured on macOS (Apple M5 Pro) by the original author; details and caveats are in [RESULTS.md](RESULTS.md).
+
+- ITCH binary decoder: 200.7 M msgs/s on a 13.4 M message pre-market slice of a real NASDAQ day. This measures decoding only; no book is built.
+- Matching engine: p99 250 ns, p99.9 416 ns per order over 10 M synthetic orders. p50 (about 26 ns) is averaged over 16-order blocks because of clock resolution.
+- SPSC ring: a before/after experiment on false sharing shows 1.40x better p99 round trip and 3.3x throughput with padded indices.
+- Event log: replaying a log gives the same digest, and a deliberately injected bug fails at the same event.
+
+## Updates
+
+Original project by Shubhanshu Mishra. Changes in this copy (December 2026):
+
+**Bug fixes**
+
+1. **The market-data book rejected normal stock prices.** ITCH prices have 4 decimal places and were used directly as array indexes, limited to 262,143 (about $26.21). The new `include/tc/feedbook.hpp` converts prices to one-cent ticks, covering up to $2,621.43. Prices it cannot hold (sub-cent or larger) are rejected and counted.
+2. **The end-to-end checks passed on empty books.** Because of bug 1, `feed_demo` and `tcreplay` compared books containing no orders. `feed_demo` now fails if the reference book is empty or any order is rejected, and `scripts/replay_test.sh` fails in the same cases.
+3. **All symbols went into one book.** The feed book now keeps only one stock locate code (1 by default) and ignores the rest.
+4. **A failed replace lost the original order.** `Book::replace` now validates the new order before removing the old one.
+5. **Event log write errors were ignored.** `EventLogWriter::flush()` now returns `false` if any write failed, and `tcreplay` exits with an error. The log is still not fsynced, so it is not power-cut safe.
+
+**Changes to the synthetic data generator** (`include/tc/gen.hpp`)
+
+- Prices are whole cents from $10.00 to $209.99.
+- The mid price is now fixed and a replace keeps the order's side, so the generated book never crosses. Once orders were no longer rejected, the old generator would have produced crossed books.
+
+**Code and tests**
+
+- The duplicate message handlers in `engine.hpp` and `feed_demo.cpp` were merged into `FeedBook`.
+- Added `tests/test_feedbook.cpp` (prices, symbol filter, rejection count, generated stream, packet-loss recovery with a populated book) and a test for the replace fix.
+
+**How these changes were checked**
+
+- Windows, clang 22 (Zig 0.17.1): 29 unit tests and `scripts/replay_test.sh` pass. The event log tests used a temporary copy with `/tmp` paths redirected.
+- The sources and unit tests compile for x86_64 Linux.
+- **Not run:** `feed_demo`, the RapidCheck property tests, the benchmarks, and anything on Linux or macOS. Run `make test` and `make demo` to confirm.
 
 ## Build, test, bench (5 commands)
 

@@ -26,6 +26,7 @@
 #include "tc/affinity.hpp"
 #include "tc/book.hpp"
 #include "tc/clock.hpp"
+#include "tc/feedbook.hpp"
 #include "tc/gapfill.hpp"
 #include "tc/gen.hpp"
 #include "tc/itch.hpp"
@@ -38,17 +39,7 @@ struct Slot { uint64_t seq; uint16_t len; uint8_t msg[54]; };   // 64 B: two per
 static_assert(sizeof(Slot) == 64);
 constexpr size_t kChunk = sizeof(Slot::msg);
 
-struct FeedBook : tc::itch::NullVisitor {
-  tc::Book book{1u << 16};
-  void on_add(tc::itch::AddView m) noexcept { book.insert(m.order_ref(), m.side() == 'B' ? tc::Side::Buy : tc::Side::Sell, m.price(), m.shares()); }
-  void on_delete(tc::itch::DeleteView m) noexcept { book.remove(m.order_ref()); }
-  void on_cancel(tc::itch::CancelView m) noexcept { book.cancel(m.order_ref(), m.shares()); }
-  void on_execute(tc::itch::ExecuteView m) noexcept { book.execute(m.order_ref(), m.shares()); }
-  void on_replace(tc::itch::ReplaceView m) noexcept {
-    const tc::Order* o = book.find(m.old_order_ref()); if (!o) return;
-    const tc::Side s = o->side; book.remove(m.old_order_ref()); book.insert(m.new_order_ref(), s, m.price(), m.shares());
-  }
-};
+using tc::FeedBook;
 
 // Snapshot = flat list of resting orders.
 std::vector<uint8_t> serialize(const tc::Book& b) {
@@ -133,7 +124,7 @@ int main(int argc, char** argv) {
       if (!ring->try_pop(s)) { if (done.load(std::memory_order_acquire) && !ring->try_pop(s)) break; else continue; }
       if (s.seq == 0 && s.len == 0) { std::memcpy(&snap_need, s.msg, 8); snap.clear(); if (snap_need == 0) deserialize(fb.book, nullptr, 0); continue; }
       if (s.seq == 0) { snap.insert(snap.end(), s.msg, s.msg + s.len); if (snap.size() >= snap_need) deserialize(fb.book, snap.data(), snap.size()); continue; }
-      tc::itch::decode_one(s.msg, s.len, fb); ++book_applied;
+      fb.apply(s.msg, s.len); ++book_applied;
     }
     rx_digest = fb.book.digest();
   });
@@ -171,7 +162,7 @@ int main(int argc, char** argv) {
       const Msg& m = S.all[seq - 1];
       if (off + 2 + m.bytes.size() > pkt.size()) break;
       tc::itch::put16(pkt.data() + off, uint16_t(m.bytes.size())); std::memcpy(pkt.data() + off + 2, m.bytes.data(), m.bytes.size());
-      tc::itch::decode_one(m.bytes.data(), m.bytes.size(), live);
+      live.apply(m.bytes.data(), m.bytes.size());
       off += 2 + m.bytes.size(); ++cnt; ++seq;
     }
     tc::itch::write_mold_header(pkt.data(), "DEMO", first, cnt);
@@ -213,7 +204,11 @@ int main(int argc, char** argv) {
   const double secs = double(tc::wall_ns() - t0) / 1e9;
 
   const uint64_t ref_digest = live.book.digest();
-  const bool good = rx_digest == ref_digest && rx_next.load() == msgs + 1;
+  // Two empty books also have equal digests, so require a populated, clean one.
+  const bool populated = live.book.order_count() > 0 && live.rejected == 0;
+  const bool good = populated && rx_digest == ref_digest && rx_next.load() == msgs + 1;
+  std::printf("reference book: resting=%u accepted=%llu rejected=%llu\n", live.book.order_count(),
+              (unsigned long long)live.accepted, (unsigned long long)live.rejected);
   std::printf("backend=%s msgs=%llu rate=%llu/s packets=%llu dropped_packets=%llu (%u permille, burst every %u drops) secs=%.2f (%.2f M msgs/s end-to-end incl. recovery)\n",
               backend.c_str(), (unsigned long long)msgs, (unsigned long long)rate, (unsigned long long)packets, (unsigned long long)dropped, drop_permille, big_gap_every, secs, double(msgs) / secs / 1e6);
   std::printf("tracker: applied=%llu dups=%llu gaps=%llu retransmit_req=%llu snapshot_req=%llu snapshots_applied=%llu dropped_by_snapshot=%llu buffered_peak=%llu next_seq=%llu\n",

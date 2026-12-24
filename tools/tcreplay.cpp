@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
       if (idx % 997 == 0) { lts += 1000; log.append_tick(lts); engine.apply(tc::Record{tc::EventType::Tick, lts, nullptr, 0}); ++idx; }
       check(engine, idx, every, o);
     }
-    log.flush();
+    if (!log.flush()) { std::fprintf(stderr, "failed to write %s\n", path.c_str()); return 1; }
   } else if (mode == "replay") {
     tc::EventLogReader log(path);
     uint64_t idx = 0;
@@ -88,5 +88,7 @@ int main(int argc, char** argv) {
 
   o.events = engine.events(); o.fills = engine.fills(); o.digest = engine.digest();
   print(mode.c_str(), o, bug);
+  std::printf("{\"feed_resting\":%u,\"feed_accepted\":%llu,\"feed_rejected\":%llu}\n", engine.feed().book.order_count(),
+              (unsigned long long)engine.feed().accepted, (unsigned long long)engine.feed().rejected);
   return 0;
 }
