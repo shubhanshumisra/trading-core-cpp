@@ -110,3 +110,17 @@ TEST(FeedBook, RecoversAPopulatedBookAfterLoss) {
   EXPECT_GT(reference.book.order_count(), 0u);
   EXPECT_EQ(sink.book.book.digest(), reference.book.digest());
 }
+
+TEST(FeedBook, LongGeneratedStreamStaysWithinTheLiveOrderCap) {
+  FeedBook fb;
+  ItchGenerator::Config c; c.seed = 3; c.symbols = 1; c.max_live_orders = 1 << 13;
+  ItchGenerator g(c);
+  std::vector<uint8_t> buf(128);
+  for (int i = 0; i < 2'000'000; ++i) {
+    itch::Encoder e{buf.data(), buf.size()};
+    g.next(e);
+    fb.apply(buf.data() + 2, e.len - 2);
+  }
+  EXPECT_EQ(fb.rejected, 0u);
+  EXPECT_LE(fb.book.order_count(), c.max_live_orders);
+}

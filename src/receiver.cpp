@@ -86,13 +86,14 @@ class KqueueReceiver final : public UdpReceiver {
 
 // ---------------------------------------------------------------------------
 #if defined(__linux__) && TC_HAVE_LIBURING
-// UNTESTED on the dev machine (macOS). Multishot recv + provided buffer ring.
+// Multishot recv + provided buffer ring.
 class IoUringReceiver final : public UdpReceiver {
  public:
   explicit IoUringReceiver(const ReceiverConfig& cfg) : cfg_(cfg) {
     fd_ = open_udp_socket(cfg, &port_);
     io_uring_params p{};
-    p.flags = IORING_SETUP_SINGLE_ISSUER | IORING_SETUP_DEFER_TASKRUN | IORING_SETUP_COOP_TASKRUN;
+    // No SINGLE_ISSUER / DEFER_TASKRUN: the receiver is created on one thread and
+    // polled on another, which those flags forbid (every submit fails).
     if (io_uring_queue_init_params(cfg.buffer_count * 2, &ring_, &p) < 0) throw std::runtime_error("io_uring_queue_init");
     // provided-buffer ring: the kernel picks a free buffer per datagram
     int ret = 0;
@@ -103,18 +104,19 @@ class IoUringReceiver final : public UdpReceiver {
       io_uring_buf_ring_add(buf_ring_, arena_.data() + size_t(i) * cfg.buffer_size, cfg.buffer_size, i,
                             io_uring_buf_ring_mask(cfg.buffer_count), int(i));
     io_uring_buf_ring_advance(buf_ring_, int(cfg.buffer_count));
-    arm();
   }
   ~IoUringReceiver() override { io_uring_queue_exit(&ring_); ::close(fd_); }
 
   int poll(const PacketHandler& h, int timeout_ms) override {
     __kernel_timespec ts{timeout_ms / 1000, (timeout_ms % 1000) * 1000000LL};
     io_uring_cqe* cqe;
+    if (rearm_) { rearm_ = false; arm(); }  // first arm happens on the polling thread
     if (io_uring_submit_and_wait_timeout(&ring_, &cqe, 1, timeout_ms < 0 ? nullptr : &ts, nullptr) < 0) return 0;
     int got = 0; unsigned head; unsigned seen = 0;
     io_uring_for_each_cqe(&ring_, head, cqe) {
       ++seen;
-      if (cqe->res < 0) { if (cqe->res != -ENOBUFS) continue; rearm_ = true; continue; }
+      if (!(cqe->flags & IORING_CQE_F_MORE)) rearm_ = true;  // multishot ended, for any reason
+      if (cqe->res < 0) continue;
       if (!(cqe->flags & IORING_CQE_F_BUFFER)) continue;
       const uint32_t bid = cqe->flags >> IORING_CQE_BUFFER_SHIFT;
       uint8_t* slot = arena_.data() + size_t(bid) * cfg_.buffer_size;
@@ -122,7 +124,6 @@ class IoUringReceiver final : public UdpReceiver {
       // give the buffer back
       io_uring_buf_ring_add(buf_ring_, slot, cfg_.buffer_size, bid, io_uring_buf_ring_mask(cfg_.buffer_count), 0);
       io_uring_buf_ring_advance(buf_ring_, 1);
-      if (!(cqe->flags & IORING_CQE_F_MORE)) rearm_ = true;  // multishot ended
     }
     io_uring_cq_advance(&ring_, seen);
     if (rearm_) { rearm_ = false; arm(); }
@@ -145,7 +146,7 @@ class IoUringReceiver final : public UdpReceiver {
   io_uring ring_{};
   io_uring_buf_ring* buf_ring_ = nullptr;
   std::vector<uint8_t> arena_;
-  int fd_ = -1; uint16_t port_ = 0; uint64_t packets_ = 0; bool rearm_ = false;
+  int fd_ = -1; uint16_t port_ = 0; uint64_t packets_ = 0; bool rearm_ = true;
 };
 #endif
 

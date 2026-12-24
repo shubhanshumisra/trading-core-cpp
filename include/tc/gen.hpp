@@ -41,6 +41,8 @@ class ItchGenerator {
   // Emits one message. Returns false if the encoder is full.
   bool next(itch::Encoder& e) {
     ts_ += 1 + (rng_() % 2000);  // ~1us between messages
+    // At the cap, delete: an add that is not tracked could never be removed again.
+    if (live_.size() >= cfg_.max_live_orders) return emit_delete(e);
     const uint32_t r = rng_() % 1000;
     if (live_.size() < 32 || r < 460 || live_.size() < cfg_.max_live_orders / 8) return emit_add(e);
     if (r < 830) return emit_delete(e);
