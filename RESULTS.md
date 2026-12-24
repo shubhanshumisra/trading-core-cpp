@@ -102,7 +102,7 @@ different clusters between runs; the five runs agree to within one tick.
 
 ## 4. Replay bit-exactness and the injected bug
 
-> **Outdated output.** This run was made before the price fix (see README, Updates), when the feed book rejected every order. After the fix, `scripts/replay_test.sh` on Windows gives digest `8fc986f9f00a6ab4`, 16,635 resting feed orders, 86,261 accepted, 0 rejected, and the injected bug still fails at event 24,800.
+> **Outdated output.** The run below was made before the price fix, when the feed book rejected every order. On Linux after the fix: digest `8fc986f9f00a6ab4`, 16,635 resting feed orders, 86,261 accepted, 0 rejected, injected bug still failing at event 24,800.
 
 ```
 ./scripts/replay_test.sh ./build/tcreplay
@@ -122,7 +122,7 @@ Also covered by `EventLog.*` in `unit_tests`.
 
 ## 5. Feed path end to end (UDP, gap fill, snapshot, ring, book)
 
-> **Invalid result.** This run predates the price fix. Both books were empty, so the matching digests proved nothing. It has not been rerun.
+> **Invalid result below.** It was made before the price fix, with both books empty. Current Linux run (`io_uring`, 500K msgs/s): 2,000,000 messages, 271 packets dropped, 251 retransmit requests, 5 snapshots, reference and receiver digest `0c9b32a5358fe320`, 8,186 resting orders.
 
 ```
 ./build/feed_demo --msgs 2000000 --rate 1000000 --drop-permille 5

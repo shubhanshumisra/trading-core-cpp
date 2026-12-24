@@ -48,11 +48,22 @@ Original project by Shubhanshu Mishra. Changes in this copy (December 2026):
 - The duplicate message handlers in `engine.hpp` and `feed_demo.cpp` were merged into `FeedBook`.
 - Added `tests/test_feedbook.cpp` (prices, symbol filter, rejection count, generated stream, packet-loss recovery with a populated book) and a test for the replace fix.
 
+**Found by running on Linux for the first time**
+
+6. **The `io_uring` receiver got no packets at all.** The ring was limited to the thread that created it, but another thread polls it. Those flags were removed, the first receive is now armed by the polling thread, and a finished multishot receive is re-armed after any error.
+7. **The generator left orders that could never be removed.** Past its live-order cap it kept adding without tracking them, so long `feed_demo` runs filled the book's order pool. It now deletes instead.
+
+**Added**
+
+- CI (`.github/workflows/ci.yml`): build, tests, replay check and `feed_demo` on Ubuntu 24.04, plus AddressSanitizer/UBSan and ThreadSanitizer jobs.
+- `tools/check_itch.cpp`: builds one book per symbol from a real ITCH file and fails on unknown order references or a broken book.
+
 **How these changes were checked**
 
-- Windows, clang 22 (Zig 0.17.1): 29 unit tests and `scripts/replay_test.sh` pass. The event log tests used a temporary copy with `/tmp` paths redirected.
-- The sources and unit tests compile for x86_64 Linux.
-- **Not run:** `feed_demo`, the RapidCheck property tests, the benchmarks, and anything on Linux or macOS. Run `make test` and `make demo` to confirm.
+- Linux CI: 33 unit tests, 5 property tests and the replay check pass, and the sanitizer jobs are clean.
+- `feed_demo` over `io_uring`, 2 M messages with 271 packets dropped: the recovered book is identical to the reference (digest `0c9b32a5358fe320`, 8,186 resting orders, 0 rejected).
+- `check_itch` on the first 3.2 M messages of NASDAQ's 2019-01-30 sample (pre-market), 10 symbols: no unknown order references and no broken books. NVDA had 2 orders rejected; the others had none.
+- **Not covered:** the benchmarks were not rerun, so their figures are the original macOS ones. NUMA pinning, huge pages and a full trading day are untested.
 
 ## Build, test, bench (5 commands)
 
