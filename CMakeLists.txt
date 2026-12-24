@@ -36,7 +36,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 # ---- tools ----------------------------------------------------------------
-foreach(t gen_itch bench_decoder bench_book bench_ring tcreplay feed_demo)
+foreach(t gen_itch bench_decoder bench_book bench_ring tcreplay feed_demo check_itch)
   add_executable(${t} tools/${t}.cpp)
   target_link_libraries(${t} PRIVATE tc)
 endforeach()
