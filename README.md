@@ -30,6 +30,21 @@ Benchmarks were measured on macOS (Apple M5 Pro) by the original author; details
 
 Original project by Shubhanshu Mishra. Changes in this copy (December 2026):
 
+### Problems before and their effect
+
+| Problem before | Effect | Now |
+|---|---|---|
+| ITCH prices were used directly as array indexes, limited to 262,143 | Every order above about $26.21 was rejected | Prices are converted to cents, up to $2,621.43 |
+| `feed_demo` and `tcreplay` never checked that the book had orders | Both reported success while comparing empty books, so recovery and market-data replay were not really tested | Both fail on an empty book or rejected orders |
+| The feed book ignored the stock code | Orders from different stocks would be mixed into one book | The book keeps one stock only |
+| `replace` removed the old order before checking the new one | A bad replace lost the order entirely | The old order stays if the new one is invalid |
+| Event log write errors were ignored | A log could be incomplete with no warning | `tcreplay` reports the failure (the log is still not fsynced) |
+| The `io_uring` ring was tied to the creating thread but polled from another | On Linux the receiver got no packets | Receives and recovers correctly |
+| The data generator stopped tracking orders past its cap | Those orders were never removed and long runs filled the book | It deletes orders once at the cap |
+| The generator's random prices could cross | Once orders were accepted, the test book would have been invalid | Bids stay below asks |
+
+### Details
+
 **Bug fixes**
 
 1. **The market-data book rejected normal stock prices.** ITCH prices have 4 decimal places and were used directly as array indexes, limited to 262,143 (about $26.21). The new `include/tc/feedbook.hpp` converts prices to one-cent ticks, covering up to $2,621.43. Prices it cannot hold (sub-cent or larger) are rejected and counted.
