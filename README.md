@@ -19,7 +19,7 @@ behind `#ifdef __linux__` but **not run here** (see RESULTS.md).
 
 ## Results summary
 
-Benchmarks were measured on macOS (Apple M5 Pro) by the original author; details and caveats are in [RESULTS.md](RESULTS.md).
+Benchmarks were measured on macOS (Apple M5 Pro); details and caveats are in [RESULTS.md](RESULTS.md).
 
 - ITCH binary decoder: 200.7 M msgs/s on a 13.4 M message pre-market slice of a real NASDAQ day. This measures decoding only; no book is built.
 - Matching engine: p99 250 ns, p99.9 416 ns per order over 10 M synthetic orders. p50 (about 26 ns) is averaged over 16-order blocks because of clock resolution.
@@ -28,7 +28,7 @@ Benchmarks were measured on macOS (Apple M5 Pro) by the original author; details
 
 ## Updates
 
-Original project by Shubhanshu Mishra. Changes in this copy (December 2026):
+Changes made in December 2026, after the first version:
 
 ### Problems before and their effect
 
